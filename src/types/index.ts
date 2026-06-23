@@ -1,20 +1,20 @@
-export interface DocumentoExtraido {
-  nro: number;
-  expediente: string;
-  administrado: string;
-  unidadFiscalizable: string;
+export interface ExtractedDocument {
+  index: number;
+  caseNumber: string;
+  party: string;
+  fiscalizedUnit: string;
   sector: string;
-  resolucionApelacion: string;
+  resolution: string;
   pdfUrlParams?: Record<string, string>;
   pdfFileName?: string;
-  descargado: boolean;
-  errorDescarga?: string;
+  downloaded: boolean;
+  downloadError?: string;
 }
 
-export interface ConfiguracionScraper {
+export interface ScraperConfig {
   delayMinMs: number;
   delayMaxMs: number;
   maxRetries: number;
   backoffFactor: number;
-  maxPaginas?: number;
+  maxPages?: number;
 }

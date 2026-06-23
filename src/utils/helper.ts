@@ -5,29 +5,29 @@ export const sleep = (ms: number): Promise<void> => {
 };
 
 /**
- * Espera un tiempo aleatorio entre min y max milisegundos.
+ * Waits for a random duration between minMs and maxMs.
  */
 export const randomDelay = async (minMs: number, maxMs: number): Promise<void> => {
   const delay = Math.floor(Math.random() * (maxMs - minMs + 1) + minMs);
-  Logger.info(`Esperando delay de cortesía: ${(delay / 1000).toFixed(2)}s...`);
+  Logger.info(`Waiting for politeness delay: ${(delay / 1000).toFixed(2)}s...`);
   await sleep(delay);
 };
 
 /**
- * Ejecuta una operación asíncrona con política de reintentos y backoff exponencial.
- * @param fn Operación asíncrona a ejecutar.
- * @param label Etiqueta para identificar la operación en los logs.
- * @param maxRetries Número máximo de reintentos.
- * @param backoffFactor Factor multiplicador para el tiempo de espera exponencial.
+ * Executes an asynchronous operation with retry logic and exponential backoff.
+ * @param fn The asynchronous operation to execute.
+ * @param label The label identifying the operation in logs.
+ * @param maxRetries Maximum number of retries before failing.
+ * @param backoffFactor Multiplier factor for the exponential delay.
  */
 export const retryWithBackoff = async <T>(
   fn: () => Promise<T>,
   label: string,
-  maxRetries: number = 5,
+  maxRetries: number = 4,
   backoffFactor: number = 2
 ): Promise<T> => {
   let attempt = 1;
-  let delay = 1000; // Empezar con 1 segundo de retraso
+  let delay = 1000; // Start with 1 second delay
 
   while (true) {
     try {
@@ -36,24 +36,24 @@ export const retryWithBackoff = async <T>(
       const isRateLimit = error.response && error.response.status === 429;
       const errorMsg = error.response
         ? `HTTP ${error.response.status}`
-        : error.message || 'Error de red / timeout';
+        : error.message || 'Network error / timeout';
 
       if (attempt > maxRetries) {
-        Logger.error(`Operación "${label}" falló permanentemente tras ${maxRetries} intentos.`);
+        Logger.error(`Operation "${label}" failed permanently after ${maxRetries} attempts.`);
         throw error;
       }
 
       if (isRateLimit) {
-        Logger.warn(`[Rate Limiting 429] Detectado en "${label}". Reintento ${attempt}/${maxRetries}.`);
+        Logger.warn(`[Rate Limiting 429] Detected on "${label}". Retry attempt ${attempt}/${maxRetries}.`);
       } else {
-        Logger.warn(`[Error] Ocurrió en "${label}" (${errorMsg}). Reintento ${attempt}/${maxRetries}.`);
+        Logger.warn(`[Error] Occurred on "${label}" (${errorMsg}). Retry attempt ${attempt}/${maxRetries}.`);
       }
 
-      // Tiempo de espera con backoff exponencial más un pequeño jitter aleatorio para no sincronizar peticiones fallidas
+      // Calculate exponential wait time with random jitter
       const jitter = Math.floor(Math.random() * 500);
       const waitTime = delay * Math.pow(backoffFactor, attempt - 1) + jitter;
       
-      Logger.info(`Esperando ${(waitTime / 1000).toFixed(2)}s antes del próximo intento...`);
+      Logger.info(`Waiting ${(waitTime / 1000).toFixed(2)}s before the next attempt...`);
       await sleep(waitTime);
       attempt++;
     }
@@ -61,11 +61,11 @@ export const retryWithBackoff = async <T>(
 };
 
 /**
- * Limpia caracteres especiales de una cadena para usarla de forma segura en nombres de archivos.
+ * Cleans special characters from a string to use it safely as a file name.
  */
 export const sanitizeFileName = (text: string): string => {
   return text
-    .replace(/[\\/:*?"<>|]/g, '_') // Caracteres inválidos en Windows
-    .replace(/\s+/g, '_')          // Espacios a guiones bajos
-    .substring(0, 100);            // Limitar longitud
+    .replace(/[\\/:*?"<>|]/g, '_') // Remove invalid Windows filename characters
+    .replace(/\s+/g, '_')          // Replace spaces with underscores
+    .substring(0, 100);            // Limit length
 };

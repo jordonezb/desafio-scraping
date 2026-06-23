@@ -2,7 +2,7 @@ import axios from 'axios';
 import * as cheerio from 'cheerio';
 import * as fs from 'fs';
 import * as path from 'path';
-import { DocumentoExtraido, ConfiguracionScraper } from '../types';
+import { ExtractedDocument, ScraperConfig } from '../types';
 import { Logger } from '../utils/logger';
 import { randomDelay, retryWithBackoff, sanitizeFileName } from '../utils/helper';
 
@@ -13,19 +13,19 @@ export class ScraperService {
   private viewState = '';
   private downloadDir = path.join(process.cwd(), 'downloads');
 
-  constructor(private config: ConfiguracionScraper) {
-    // Asegurar que exista el directorio de descargas
+  constructor(private config: ScraperConfig) {
+    // Ensure the download directory exists
     if (!fs.existsSync(this.downloadDir)) {
       fs.mkdirSync(this.downloadDir, { recursive: true });
     }
   }
 
   /**
-   * Inicializa la sesión del scraper haciendo un GET inicial.
-   * Extrae la cookie de sesión JSESSIONID y el javax.faces.ViewState.
+   * Initializes the scraper session by making an initial GET request.
+   * Extracts the JSESSIONID session cookie and the initial javax.faces.ViewState token.
    */
   async initSession(): Promise<void> {
-    Logger.info('Iniciando sesión en el repositorio de la OEFA...');
+    Logger.info('Initializing session on OEFA repository...');
     
     await retryWithBackoff(async () => {
       const response = await axios.get(this.startUrl, {
@@ -34,33 +34,33 @@ export class ScraperService {
         }
       });
 
-      // Extraer Cookie
+      // Extract Cookie
       const cookies = response.headers['set-cookie'];
       if (cookies) {
         const match = cookies.find(c => c.startsWith('JSESSIONID='));
         if (match) {
           this.jsessionidCookie = match.split(';')[0];
-          Logger.info(`Sesión establecida. JSESSIONID: ${this.jsessionidCookie}`);
+          Logger.info(`Session established. JSESSIONID: ${this.jsessionidCookie}`);
         }
       }
 
-      // Extraer ViewState
+      // Extract ViewState
       const $ = cheerio.load(response.data);
       const extractedViewState = $('#j_id1\\:javax\\.faces\\.ViewState\\:0, [name="javax.faces.ViewState"]').first().val();
       if (extractedViewState) {
         this.viewState = extractedViewState as string;
-        Logger.info(`ViewState inicial obtenido: ${this.viewState.substring(0, 30)}...`);
+        Logger.info(`Initial ViewState obtained: ${this.viewState.substring(0, 30)}...`);
       } else {
-        throw new Error('No se pudo encontrar el token de ViewState inicial en el HTML.');
+        throw new Error('Could not find the initial ViewState token in HTML.');
       }
-    }, 'Inicialización de Sesión', this.config.maxRetries, this.config.backoffFactor);
+    }, 'Session Initialization', this.config.maxRetries, this.config.backoffFactor);
   }
 
   /**
-   * Ejecuta el POST de búsqueda inicial sin filtros para traer los primeros 10 registros.
+   * Performs the initial search AJAX POST request without filters to fetch the first 10 documents.
    */
-  async buscarInicial(): Promise<DocumentoExtraido[]> {
-    Logger.info('Ejecutando búsqueda inicial sin filtros...');
+  async initialSearch(): Promise<ExtractedDocument[]> {
+    Logger.info('Executing initial search without filters...');
     
     return await retryWithBackoff(async () => {
       const postData = new URLSearchParams();
@@ -73,7 +73,7 @@ export class ScraperService {
       postData.append('listarDetalleInfraccionRAAForm:btnBuscar', 'listarDetalleInfraccionRAAForm:btnBuscar');
       postData.append('javax.faces.ViewState', this.viewState);
       
-      // Parámetros de petición AJAX de PrimeFaces
+      // PrimeFaces AJAX request parameters
       postData.append('javax.faces.partial.ajax', 'true');
       postData.append('javax.faces.source', 'listarDetalleInfraccionRAAForm:btnBuscar');
       postData.append('javax.faces.partial.execute', '@all');
@@ -93,27 +93,27 @@ export class ScraperService {
       const xml$ = cheerio.load(response.data, { xmlMode: true });
       const updateHtml = xml$('update[id="listarDetalleInfraccionRAAForm:pgLista"]').text();
       
-      // Actualizar ViewState con el nuevo valor entregado en la respuesta AJAX
+      // Update ViewState with the new value delivered in the AJAX response
       const newViewState = xml$('update[id*="ViewState"]').text();
       if (newViewState) {
         this.viewState = newViewState;
       }
 
       if (!updateHtml) {
-        throw new Error('La respuesta AJAX de búsqueda no devolvió el nodo de actualización esperado.');
+        throw new Error('Search AJAX response did not return the expected update node.');
       }
 
-      return this.extraerDocumentosDeTabla(updateHtml);
-    }, 'Búsqueda Inicial', this.config.maxRetries, this.config.backoffFactor);
+      return this.extractDocumentsFromTable(updateHtml);
+    }, 'Initial Search', this.config.maxRetries, this.config.backoffFactor);
   }
 
   /**
-   * Paginación AJAX para obtener los siguientes lotes de registros.
-   * @param pagina Número de página a consultar (1-indexed).
+   * Paginates via AJAX to fetch subsequent sets of records.
+   * @param page Target page number (1-indexed).
    */
-  async paginar(pagina: number): Promise<DocumentoExtraido[]> {
-    const firstIndex = (pagina - 1) * 10;
-    Logger.info(`Navegando a la página ${pagina} (registro inicial: ${firstIndex})...`);
+  async paginate(page: number): Promise<ExtractedDocument[]> {
+    const firstIndex = (page - 1) * 10;
+    Logger.info(`Navigating to page ${page} (first index: ${firstIndex})...`);
     
     return await retryWithBackoff(async () => {
       const pageData = new URLSearchParams();
@@ -125,7 +125,7 @@ export class ScraperService {
       pageData.append('listarDetalleInfraccionRAAForm:j_idt34', '');
       pageData.append('listarDetalleInfraccionRAAForm:dt_scrollState', '0,0');
       
-      // Parámetros AJAX específicos para Paginación de PrimeFaces
+      // AJAX pagination parameters for PrimeFaces DataTable
       pageData.append('javax.faces.partial.ajax', 'true');
       pageData.append('javax.faces.source', 'listarDetalleInfraccionRAAForm:dt');
       pageData.append('javax.faces.partial.execute', 'listarDetalleInfraccionRAAForm:dt');
@@ -155,36 +155,36 @@ export class ScraperService {
       const xml$ = cheerio.load(response.data, { xmlMode: true });
       const updateHtml = xml$('update[id="listarDetalleInfraccionRAAForm:dt"]').text();
       
-      // Actualizar ViewState
+      // Update ViewState
       const newViewState = xml$('update[id*="ViewState"]').text();
       if (newViewState) {
         this.viewState = newViewState;
       }
 
       if (!updateHtml) {
-        throw new Error(`La respuesta AJAX de paginación a pág. ${pagina} no devolvió el nodo de actualización.`);
+        throw new Error(`Pagination AJAX response to page ${page} did not return the update node.`);
       }
 
-      // Envolver el HTML en un contenedor table para que cheerio no tire a la basura los TRs huérfanos
+      // Wrap HTML in a table tag to prevent cheerio from discarding orphan TRs
       const wrappedHtml = `<table>${updateHtml}</table>`;
-      return this.extraerDocumentosDeTabla(wrappedHtml);
-    }, `Paginación a Página ${pagina}`, this.config.maxRetries, this.config.backoffFactor);
+      return this.extractDocumentsFromTable(wrappedHtml);
+    }, `Pagination to Page ${page}`, this.config.maxRetries, this.config.backoffFactor);
   }
 
   /**
-   * Realiza la descarga física del PDF de un documento resolviendo la llamada Mojarra POST.
+   * Downloads the PDF file of a document by simulating Mojarra's POST form submit event.
    */
-  async descargarPdf(doc: DocumentoExtraido): Promise<void> {
+  async downloadPdf(doc: ExtractedDocument): Promise<void> {
     if (!doc.pdfUrlParams) {
-      Logger.warn(`Documento "${doc.resolucionApelacion}" no contiene parámetros para descargar PDF. Saltando.`);
+      Logger.warn(`Document "${doc.resolution}" does not contain PDF download parameters. Skipping.`);
       return;
     }
 
-    const descName = sanitizeFileName(`RTFA_${doc.resolucionApelacion}`);
+    const descName = sanitizeFileName(`RTFA_${doc.resolution}`);
     const filePath = path.join(this.downloadDir, `${descName}.pdf`);
     doc.pdfFileName = `${descName}.pdf`;
 
-    Logger.info(`Iniciando descarga del PDF para la resolución: ${doc.resolucionApelacion}`);
+    Logger.info(`Starting PDF download for resolution: ${doc.resolution}`);
 
     try {
       await retryWithBackoff(async () => {
@@ -198,7 +198,7 @@ export class ScraperService {
         downloadData.append('listarDetalleInfraccionRAAForm:dt_scrollState', '0,0');
         downloadData.append('javax.faces.ViewState', this.viewState);
 
-        // Adjuntar parámetros específicos del onclick Mojarra
+        // Attach specific parameters from Mojarra's onclick handler
         for (const [key, val] of Object.entries(doc.pdfUrlParams || {})) {
           downloadData.append(key, val);
         }
@@ -214,82 +214,81 @@ export class ScraperService {
           }
         });
 
-        // Verificar el contenido
+        // Validate the PDF binary header content
         const dataBuffer = Buffer.from(response.data);
         const headerContent = dataBuffer.toString('utf8', 0, 4);
 
         if (headerContent !== '%PDF') {
-          // Si no empieza con %PDF, el servidor falló o devolvió un mensaje HTML (por ejemplo, sesión expirada)
-          throw new Error('La respuesta del servidor no es un archivo PDF válido (cabecera %PDF ausente).');
+          throw new Error('Server response is not a valid PDF file (missing %PDF header).');
         }
 
-        // Guardar archivo
+        // Save physical file to disk
         fs.writeFileSync(filePath, dataBuffer);
-        doc.descargado = true;
-        Logger.success(`Archivo guardado: ${doc.pdfFileName} (${(dataBuffer.length / 1024).toFixed(2)} KB)`);
-      }, `Descarga de PDF ${doc.resolucionApelacion}`, this.config.maxRetries, this.config.backoffFactor);
+        doc.downloaded = true;
+        Logger.success(`File saved successfully: ${doc.pdfFileName} (${(dataBuffer.length / 1024).toFixed(2)} KB)`);
+      }, `PDF Download ${doc.resolution}`, this.config.maxRetries, this.config.backoffFactor);
       
     } catch (error: any) {
-      const errorMsg = error.message || 'Error desconocido';
-      doc.descargado = false;
-      doc.errorDescarga = errorMsg;
-      Logger.error(`Error persistente al descargar PDF del documento "${doc.resolucionApelacion}": ${errorMsg}`);
+      const errorMsg = error.message || 'Unknown error';
+      doc.downloaded = false;
+      doc.downloadError = errorMsg;
+      Logger.error(`Persistent error downloading PDF for document "${doc.resolution}": ${errorMsg}`);
     }
   }
 
   /**
-   * Parsea el HTML y extrae los datos de la tabla.
+   * Parses the HTML table rows and extracts metadata from columns.
    */
-  private extraerDocumentosDeTabla(html: string): DocumentoExtraido[] {
+  private extractDocumentsFromTable(html: string): ExtractedDocument[] {
     const $ = cheerio.load(html);
     const rows = $('tbody tr, tr');
-    const documentos: DocumentoExtraido[] = [];
+    const documents: ExtractedDocument[] = [];
 
     rows.each((i, el) => {
-      // Ignorar fila vacía
+      // Ignore empty messages or rows without enough columns
       if ($(el).hasClass('ui-datatable-empty-message') || $(el).find('td').length < 6) {
         return;
       }
 
       const cols = $(el).find('td');
       
-      const nroText = $(cols[0]).text().trim();
-      const expediente = $(cols[1]).text().trim();
-      const administrado = $(cols[2]).text().trim();
-      const unidadFiscalizable = $(cols[3]).text().trim();
+      const indexText = $(cols[0]).text().trim();
+      const caseNumber = $(cols[1]).text().trim();
+      const party = $(cols[2]).text().trim();
+      const fiscalizedUnit = $(cols[3]).text().trim();
       const sector = $(cols[4]).text().trim();
-      const resolucionApelacion = $(cols[5]).text().trim();
+      const resolution = $(cols[5]).text().trim();
 
-      // Botón de PDF está en la columna 6
+      // Download PDF button/anchor is in the 7th column (index 6)
       const pdfLink = $(cols[6]).find('a, button');
       const onclickAttr = pdfLink.attr('onclick') || '';
       
       let pdfUrlParams: Record<string, string> | undefined = undefined;
 
-      // Extraer parámetros de mojarra.jsfcljs
-      // Ejemplo: mojarra.jsfcljs(document.getElementById('listarDetalleInfraccionRAAForm'),{'listarDetalleInfraccionRAAForm:dt:0:j_idt63':'listarDetalleInfraccionRAAForm:dt:0:j_idt63','param_uuid':'153a6d2a-cbed-40ef-b8ef-cd2272b19867'},'');return false
+      // Extract Mojarra JSF submit parameters from onclick string
+      // Format: mojarra.jsfcljs(document.getElementById('listarDetalleInfraccionRAAForm'),{'listarDetalleInfraccionRAAForm:dt:0:j_idt63':'...'},'');
       const match = onclickAttr.match(/\{([^}]+)\}/);
       if (match) {
         try {
           const paramStr = match[0].replace(/'/g, '"');
           pdfUrlParams = JSON.parse(paramStr);
         } catch (err) {
-          Logger.warn(`No se pudo parsear el onclick del PDF para nro ${nroText}: ${onclickAttr}`);
+          Logger.warn(`Could not parse PDF onclick action parameters for row index ${indexText}: ${onclickAttr}`);
         }
       }
 
-      documentos.push({
-        nro: parseInt(nroText, 10) || 0,
-        expediente,
-        administrado,
-        unidadFiscalizable,
+      documents.push({
+        index: parseInt(indexText, 10) || 0,
+        caseNumber,
+        party,
+        fiscalizedUnit,
         sector,
-        resolucionApelacion,
+        resolution,
         pdfUrlParams,
-        descargado: false
+        downloaded: false
       });
     });
 
-    return documentos;
+    return documents;
   }
 }

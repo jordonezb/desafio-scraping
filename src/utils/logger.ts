@@ -17,30 +17,30 @@ export class Logger {
 
   static info(message: string) {
     const formatted = `[${Logger.formatTime()}] [INFO] ${message}`;
-    console.log(`\x1b[36m${formatted}\x1b[0m`); // Cian
+    console.log(`\x1b[36m${formatted}\x1b[0m`); // Cyan
   }
 
   static success(message: string) {
     const formatted = `[${Logger.formatTime()}] [SUCCESS] ${message}`;
-    console.log(`\x1b[32m${formatted}\x1b[0m`); // Verde
+    console.log(`\x1b[32m${formatted}\x1b[0m`); // Green
   }
 
   static warn(message: string) {
     const formatted = `[${Logger.formatTime()}] [WARN] ${message}`;
-    console.log(`\x1b[33m${formatted}\x1b[0m`); // Amarillo
+    console.log(`\x1b[33m${formatted}\x1b[0m`); // Yellow
   }
 
   static error(message: string, error?: any) {
     Logger.init();
     const errorDetails = error ? ` - Details: ${error.stack || error.message || JSON.stringify(error)}` : '';
     const formatted = `[${Logger.formatTime()}] [ERROR] ${message}${errorDetails}`;
-    console.error(`\x1b[31m${formatted}\x1b[0m`); // Rojo
+    console.error(`\x1b[31m${formatted}\x1b[0m`); // Red
 
-    // Escribir en archivo de log
+    // Write to error log file
     try {
       fs.appendFileSync(Logger.errorLogFile, formatted + '\n', 'utf8');
     } catch (e) {
-      console.error('No se pudo escribir en el archivo de log de errores:', e);
+      console.error('Could not write to error log file:', e);
     }
   }
 }
