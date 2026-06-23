@@ -1,0 +1,30 @@
+{
+  "name": "scraper-challenge",
+  "version": "1.0.0",
+  "description": "Desafío de scraping",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "ts-node src/index.ts",
+    "test-connection": "node scratch/test_connection.js"
+  },
+  "keywords": [
+    "scraper",
+    "typescript",
+    "cheerio",
+    "axios",
+    "oefa",
+    "jurisprudencia"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "axios": "^1.7.2",
+    "cheerio": "^1.0.0-rc.12"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.9",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.5.2"
+  }
+}

@@ -1,0 +1,8 @@
+node_modules/
+dist/
+downloads/
+data.json
+logs/
+*.log
+scratch/
+oefa_index.html
